@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+models/
+reference/
+*.log
+*.mp4

@@ -65,6 +65,29 @@ def unlock_centers(image):
     return sorted(buttons) if len(buttons) == 2 else []
 
 
+def hangup_center(image):
+    """Find a single red call control in the observed full-screen call layout."""
+    h, w = image.shape[:2]
+    if (w, h) != (1920, 1080) or not call_controls_visible(image):
+        return None
+    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    mask = cv2.inRange(hsv, np.array((0, 120, 120), np.uint8), np.array((10, 255, 255), np.uint8))
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    buttons = []
+    for contour in contours:
+        area = cv2.contourArea(contour)
+        perimeter = cv2.arcLength(contour, True)
+        if not perimeter or area < w*h*.001 or 4*np.pi*area/perimeter**2 <= .55:
+            continue
+        moments = cv2.moments(contour)
+        if not moments['m00']:
+            continue
+        x, y = int(moments['m10']/moments['m00']), int(moments['m01']/moments['m00'])
+        if .40*w < x < .60*w and .68*h < y < .93*h:
+            buttons.append((x, y))
+    return buttons[0] if len(buttons) == 1 else None
+
+
 def click_button(x, y):
     user32 = ctypes.windll.user32
     user32.SetCursorPos(x, y)
@@ -163,6 +186,14 @@ def main():
                                     status = f"Mathieu match {score:.3f}; both unlock buttons pressed"
                                 else:
                                     status = f"Mathieu match {score:.3f}; first button pressed; second not found"
+                                time.sleep(.5)
+                                current = np.array(capture.grab(capture.monitors[1]))[:, :, :3]
+                                hangup = hangup_center(current)
+                                if hangup is not None:
+                                    click_button(*hangup)
+                                    status += "; end-call button pressed"
+                                else:
+                                    status += "; end-call button not reliably located"
                             finally:
                                 marker.unlink(missing_ok=True)
                         else:
